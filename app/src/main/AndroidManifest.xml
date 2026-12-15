@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://android.com">
+    
+    
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
