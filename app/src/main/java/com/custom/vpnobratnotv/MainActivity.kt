@@ -1,20 +1,17 @@
 package com.custom.vpnobratnotv
 
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Color
 import android.os.Bundle
-import android.os.IBinder
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
-import de.blinkt.openvpn.api.IOpenVPNAPIService
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import java.io.File
 import java.net.URL
 
 data class VpnNode(
@@ -28,23 +25,10 @@ data class VpnNode(
 
 class MainActivity : AppCompatActivity() {
 
-    private var vpnService: IOpenVPNAPIService? = null
     private lateinit var listContainer: LinearLayout
     private lateinit var statusText: TextView
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val targetUrl = "https://vpnobratno.info"
-    private var pendingNode: VpnNode? = null
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(className: ComponentName, service: IBinder) {
-            vpnService = IOpenVPNAPIService.Stub.asInterface(service)
-            statusText.text = "OpenVPN подключен. Выберите сервер:"
-        }
-
-        override fun onServiceDisconnected(className: ComponentName) {
-            vpnService = null
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,18 +57,18 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { loadServers() }
         }
 
-        val btnDisconnect = Button(this).apply {
-            text = "Отключить VPN"
+        val btnOpenVpn = Button(this).apply {
+            text = "Открыть OpenVPN"
             isFocusable = true
             setOnClickListener {
-                try { vpnService?.disconnect() } catch (_: Exception) {}
-                statusText.text = "VPN отключен"
+                val launch = packageManager.getLaunchIntentForPackage("de.blinkt.openvpn")
+                if (launch != null) startActivity(launch)
             }
         }
 
         header.addView(statusText)
         header.addView(btnRefresh)
-        header.addView(btnDisconnect)
+        header.addView(btnOpenVpn)
         root.addView(header)
 
         val scrollView = ScrollView(this).apply {
@@ -101,15 +85,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(scrollView)
 
         setContentView(root)
-        bindOpenVpnService()
         loadServers()
-    }
-
-    private fun bindOpenVpnService() {
-        val intent = Intent(IOpenVPNAPIService::class.java.name).apply {
-            setPackage("de.blinkt.openvpn")
-        }
-        bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }
 
     private fun loadServers() {
@@ -122,7 +98,7 @@ class MainActivity : AppCompatActivity() {
                 statusText.text = "UDP-серверы не найдены. Нажмите «Обновить список»."
                 return@launch
             }
-            statusText.text = "Найдено UDP-серверов: ${servers.size} (отсортировано по скорости):"
+            statusText.text = "Найдено UDP-серверов: ${servers.size} (выберите для запуска):"
 
             servers.forEachIndexed { index, node ->
                 val btn = Button(this@MainActivity).apply {
@@ -136,46 +112,11 @@ class MainActivity : AppCompatActivity() {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = 12 }
 
-                    setOnClickListener { startConnectionFlow(node) }
+                    setOnClickListener { downloadAndLaunch(node) }
                 }
                 listContainer.addView(btn)
                 if (index == 0) btn.requestFocus()
             }
-        }
-    }
-
-    private fun startConnectionFlow(node: VpnNode) {
-        val service = vpnService
-        if (service == null) {
-            statusText.text = "Служба OpenVPN не найдена. Перезапустите приложение."
-            bindOpenVpnService()
-            return
-        }
-
-        try {
-            val prepIntent = service.prepare(packageName)
-            if (prepIntent != null) {
-                pendingNode = node
-                @Suppress("DEPRECATION")
-                startActivityForResult(prepIntent, 70)
-                return
-            }
-        } catch (e: Exception) {
-            statusText.text = "Ошибка проверки прав: ${e.message}"
-            return
-        }
-
-        connectToNode(node)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 70 && resultCode == RESULT_OK) {
-            pendingNode?.let { connectToNode(it) }
-            pendingNode = null
-        } else if (requestCode == 70) {
-            statusText.text = "Доступ к OpenVPN отклонён пользователем."
         }
     }
 
@@ -258,7 +199,7 @@ class MainActivity : AppCompatActivity() {
         return ""
     }
 
-    private fun connectToNode(node: VpnNode) {
+    private fun downloadAndLaunch(node: VpnNode) {
         statusText.text = "Скачивание ${node.city} [${node.protoLabel}]..."
         scope.launch {
             val configText = withContext(Dispatchers.IO) {
@@ -275,16 +216,30 @@ class MainActivity : AppCompatActivity() {
             }
 
             try {
-                vpnService?.startVPN(configText)
-statusText.text = "Подключено: ${node.city} (${node.speedText}, ${node.uptime})"
-} catch (e: Exception) {
-statusText.text = "Ошибка запуска OpenVPN: ${e.message}"
-}
-}
-}
-override fun onDestroy() {
-super.onDestroy()
-unbindService(connection)
-scope.cancel()
-}
+                val outFile = File(cacheDir, "VPN_Obratno_Active.ovpn")
+                outFile.writeText(configText)
+
+                val uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "com.custom.vpnobratnotv.fileprovider",
+                    outFile
+                )
+
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/x-openvpn-profile")
+                    setPackage("de.blinkt.openvpn")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(intent)
+                statusText.text = "Передано в OpenVPN: ${node.city}"
+            } catch (e: Exception) {
+                statusText.text = "Ошибка передачи файла: ${e.message}"
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        scope.cancel()
+    }
 }
