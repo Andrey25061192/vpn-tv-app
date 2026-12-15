@@ -160,23 +160,25 @@ class MainActivity : AppCompatActivity() {
                 .timeout(15000)
                 .get()
 
-            val udpLinks = doc.select("a, button").filter {
-                val t = it.text().trim()
+            val allButtons: List<Element> = doc.select("a, button").toList()
+            val udpLinks = allButtons.filter { el ->
+                val t = el.text().trim()
                 t.equals("UDP", ignoreCase = true) || t.equals("IP UDP", ignoreCase = true)
             }
 
             val processedCards = mutableSetOf<Element>()
 
             for (link in udpLinks) {
-                var card = link.parent()
+                var card: Element? = link.parent()
                 while (card != null && !card.text().contains("Скорость")) {
                     card = card.parent()
                 }
                 if (card == null || processedCards.contains(card)) continue
                 processedCards.add(card)
 
-                val cardUdpButtons = card.select("a, button").filter {
-                    val t = it.text().trim()
+                val cardButtons: List<Element> = card.select("a, button").toList()
+                val cardUdpButtons = cardButtons.filter { el ->
+                    val t = el.text().trim()
                     t.equals("UDP", ignoreCase = true) || t.equals("IP UDP", ignoreCase = true)
                 }
                 val chosenBtn = cardUdpButtons.firstOrNull { it.text().trim().equals("UDP", true) }
