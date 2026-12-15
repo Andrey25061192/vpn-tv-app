@@ -34,6 +34,15 @@ jobs:
                   android:allowBackup="true"
                   android:label="VPN Обратно TV"
                   android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <provider
+                      android:name="androidx.core.content.FileProvider"
+                      android:authorities="com.custom.vpnobratnotv.fileprovider"
+                      android:exported="false"
+                      android:grantUriPermissions="true">
+                      <meta-data
+                          android:name="android.support.FILE_PROVIDER_PATHS"
+                          android:resource="@xml/file_paths" />
+                  </provider>
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
