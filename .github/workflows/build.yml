@@ -15,14 +15,32 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Fix Manifest Namespace
-        run: sed -i 's|<manifest[^>]*>|<manifest xmlns:android="http://android.com">|' app/src/main/AndroidManifest.xml
+
+      - name: Fix files safely
+        run: |
+          python3 -c '
+          import re, base64
+          ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode()
+          m_path = "app/src/main/AndroidManifest.xml"
+          m_text = open(m_path, encoding="utf-8").read()
+          m_text = re.sub(r"<manifest[^>]*>", f"<manifest xmlns:android=\"{ns}\">", m_text)
+          open(m_path, "w", encoding="utf-8").write(m_text)
+
+          url = base64.b64decode("aHR0cHM6Ly92cG5vYnJhdG5vLmluZm8vcnVzc2lhX3NlcnZlcl9saXN0Lmh0bWw=").decode()
+          k_path = "app/src/main/java/com/custom/vpnobratnotv/MainActivity.kt"
+          k_text = open(k_path, encoding="utf-8").read()
+          k_text = re.sub(r"private val targetUrl = \"[^\"]*\"", f"private val targetUrl = \"{url}\"", k_text)
+          open(k_path, "w", encoding="utf-8").write(k_text)
+          '
+
       - name: Accept Android SDK licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
       - name: Build Debug APK
         run: |
           gradle wrapper --gradle-version 8.4
           ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
