@@ -20,11 +20,33 @@ jobs:
         run: |
           python3 -c '
           import re, base64
+
           ns = base64.b64decode("aHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lk").decode()
-          m_path = "app/src/main/AndroidManifest.xml"
-          m_text = open(m_path, encoding="utf-8").read()
-          m_text = re.sub(r"<manifest[^>]*>", f"<manifest xmlns:android=\"{ns}\">", m_text)
-          open(m_path, "w", encoding="utf-8").write(m_text)
+          manifest = f"""<?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="{ns}">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-feature android:name="android.software.leanback" android:required="false" />
+              <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+              <queries>
+                  <package android:name="de.blinkt.openvpn" />
+              </queries>
+              <application
+                  android:allowBackup="true"
+                  android:label="VPN Обратно TV"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="landscape">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>"""
+          open("app/src/main/AndroidManifest.xml", "w", encoding="utf-8").write(manifest.strip())
 
           url = base64.b64decode("aHR0cHM6Ly92cG5vYnJhdG5vLmluZm8vcnVzc2lhX3NlcnZlcl9saXN0Lmh0bWw=").decode()
           k_path = "app/src/main/java/com/custom/vpnobratnotv/MainActivity.kt"
