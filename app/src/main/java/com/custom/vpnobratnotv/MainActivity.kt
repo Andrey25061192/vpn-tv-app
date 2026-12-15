@@ -33,20 +33,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val targetUrl = "https://vpnobratno.info"
+    private var pendingNode: VpnNode? = null
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(className: ComponentName, service: IBinder) {
             vpnService = IOpenVPNAPIService.Stub.asInterface(service)
-            try {
-                val intent = vpnService?.prepare(packageName)
-                if (intent != null) {
-                    startActivityForResult(intent, 70)
-                } else {
-                    statusText.text = "Готов к работе (OpenVPN подключен)"
-                }
-            } catch (e: Exception) {
-                statusText.text = "Ошибка прав API: ${e.message}"
-            }
+            statusText.text = "OpenVPN подключен. Выберите сервер:"
         }
 
         override fun onServiceDisconnected(className: ComponentName) {
@@ -144,11 +136,46 @@ class MainActivity : AppCompatActivity() {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = 12 }
 
-                    setOnClickListener { connectToNode(node) }
+                    setOnClickListener { startConnectionFlow(node) }
                 }
                 listContainer.addView(btn)
                 if (index == 0) btn.requestFocus()
             }
+        }
+    }
+
+    private fun startConnectionFlow(node: VpnNode) {
+        val service = vpnService
+        if (service == null) {
+            statusText.text = "Служба OpenVPN не найдена. Перезапустите приложение."
+            bindOpenVpnService()
+            return
+        }
+
+        try {
+            val prepIntent = service.prepare(packageName)
+            if (prepIntent != null) {
+                pendingNode = node
+                @Suppress("DEPRECATION")
+                startActivityForResult(prepIntent, 70)
+                return
+            }
+        } catch (e: Exception) {
+            statusText.text = "Ошибка проверки прав: ${e.message}"
+            return
+        }
+
+        connectToNode(node)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 70 && resultCode == RESULT_OK) {
+            pendingNode?.let { connectToNode(it) }
+            pendingNode = null
+        } else if (requestCode == 70) {
+            statusText.text = "Доступ к OpenVPN отклонён пользователем."
         }
     }
 
@@ -249,16 +276,15 @@ class MainActivity : AppCompatActivity() {
 
             try {
                 vpnService?.startVPN(configText)
-                statusText.text = "Подключено: ${node.city} (${node.speedText}, ${node.uptime})"
-            } catch (e: Exception) {
-                statusText.text = "Ошибка запуска OpenVPN: ${e.message}"
-            }
-        }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        unbindService(connection)
-        scope.cancel()
-    }
+statusText.text = "Подключено: ${node.city} (${node.speedText}, ${node.uptime})"
+} catch (e: Exception) {
+statusText.text = "Ошибка запуска OpenVPN: ${e.message}"
+}
+}
+}
+override fun onDestroy() {
+super.onDestroy()
+unbindService(connection)
+scope.cancel()
+}
 }
